@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../api';
+import { isMac } from '../platform';
 import { ACCENT_COLOR_IDS, ACCENT_COLORS } from '@shared/palette';
 import type {
   AccentColor,
@@ -31,15 +32,22 @@ interface PlayerOption {
 
 const SYSTEM_OPTION: PlayerOption = {
   value: 'system',
-  label: 'System default (macOS)'
+  label: isMac() ? 'System default (macOS)' : 'System default'
 };
 
-const KNOWN_OPTIONS: PlayerOption[] = [
-  { value: 'VLC', label: 'VLC' },
-  { value: 'IINA', label: 'IINA' },
-  { value: 'QuickTime Player', label: 'QuickTime' },
-  { value: 'MPV', label: 'MPV' }
-];
+// Display labels for the players the main process knows about, in menu order.
+// Anything else in players.known is a custom-picked app and gets a tag.
+const KNOWN_PLAYER_LABELS: Record<string, string> = {
+  VLC: 'VLC',
+  MPV: 'MPV',
+  IINA: 'IINA',
+  'QuickTime Player': 'QuickTime',
+  Celluloid: 'Celluloid',
+  'GNOME Videos': 'Videos',
+  Haruna: 'Haruna',
+  SMPlayer: 'SMPlayer'
+};
+const KNOWN_PLAYER_ORDER = Object.keys(KNOWN_PLAYER_LABELS);
 
 export function SettingsModal({
   settings,
@@ -76,18 +84,19 @@ export function SettingsModal({
 
   const allOptions: PlayerOption[] = useMemo(() => {
     const installed = new Set(players.installed);
-    const known = new Set(players.known);
     const out: PlayerOption[] = [SYSTEM_OPTION];
-    for (const opt of KNOWN_OPTIONS) {
-      const isInstalled = installed.has(opt.value);
+    for (const value of KNOWN_PLAYER_ORDER) {
+      if (!players.known.includes(value)) continue;
+      const isInstalled = installed.has(value);
       out.push({
-        ...opt,
+        value,
+        label: KNOWN_PLAYER_LABELS[value]!,
         hint: isInstalled ? undefined : 'not installed',
-        disabled: !isInstalled && opt.value === settings.defaultPlayer
+        disabled: !isInstalled && value === settings.defaultPlayer
       });
     }
     for (const name of players.known) {
-      if (KNOWN_OPTIONS.some((o) => o.value === name)) continue;
+      if (KNOWN_PLAYER_ORDER.includes(name)) continue;
       out.push({ value: name, label: name, tag: 'Custom' });
     }
     return out;
@@ -188,14 +197,23 @@ export function SettingsModal({
                 >
                   <span className="check" aria-hidden="true" />
                   <span>Other…</span>
-                  <span className="custom-tag">choose .app</span>
+                  <span className="custom-tag">{isMac() ? 'choose .app' : 'choose app…'}</span>
                 </button>
               </div>
             ) : null}
           </div>
           <div className="settings-subtext">
-            QuickFlick runs <code>open -a &lt;App&gt; &lt;video&gt;</code> for each
-            open. If the app is missing, it falls back to the macOS default.
+            {isMac() ? (
+              <>
+                QuickFlick runs <code>open -a &lt;App&gt; &lt;video&gt;</code> for each
+                open. If the app is missing, it falls back to the macOS default.
+              </>
+            ) : (
+              <>
+                QuickFlick opens each video in the selected player. If the app
+                is missing, it falls back to the system default.
+              </>
+            )}
           </div>
         </div>
 

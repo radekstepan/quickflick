@@ -1,4 +1,5 @@
 import type { FfmpegStatus } from '@shared/types';
+import { isMac } from '../platform';
 
 interface Props {
   status: FfmpegStatus;
@@ -14,7 +15,7 @@ export function FfmpegMissing({ status, onDismiss }: Props) {
           QuickFlick needs <code>ffmpeg</code> and <code>ffprobe</code> on your
           PATH to generate thumbnails.
         </p>
-        <p>Install with Homebrew:</p>
+        <p>{isMac() ? 'Install with Homebrew:' : 'Install it with your package manager:'}</p>
         <p>
           <code>{status.installHint ?? 'brew install ffmpeg'}</code>
         </p>

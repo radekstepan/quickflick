@@ -77,3 +77,6 @@ const api: Api = {
 };
 
 contextBridge.exposeInMainWorld('api', api);
+// The OS the main process runs on. Exposed directly (no IPC round-trip)
+// so the UI can pick platform-correct labels at render time.
+contextBridge.exposeInMainWorld('qfPlatform', process.platform);

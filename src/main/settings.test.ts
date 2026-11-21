@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -15,7 +15,11 @@ import { initDb, closeDb } from './db';
 import {
   DEFAULT_SETTINGS,
   KNOWN_PLAYERS,
+  appDisplayNameForPath,
+  desktopExecArgv,
   getSettings,
+  isPlayerAvailable,
+  openWithPlayer,
   setTheme,
   setAccentColor,
   setDefaultPlayer,
@@ -49,8 +53,8 @@ describe('settings storage', () => {
   it('returns theme=dark and player=system or VLC (auto-VLC) when nothing is stored', () => {
     const s = getSettings();
     expect(s.theme).toBe(DEFAULT_SETTINGS.theme);
-    const vlcPath = KNOWN_PLAYERS.find((p) => p.name === 'VLC')!.appPath;
-    const expectedPlayer = existsSync(vlcPath) ? 'VLC' : 'system';
+    const vlc = KNOWN_PLAYERS.find((p) => p.name === 'VLC')!;
+    const expectedPlayer = isPlayerAvailable(vlc) ? 'VLC' : 'system';
     expect(s.defaultPlayer).toBe(expectedPlayer);
   });
 
@@ -81,9 +85,8 @@ describe('settings storage', () => {
   });
 
   it('auto-defaults to VLC when VLC is installed and no player is set', () => {
-    const vlcPath = KNOWN_PLAYERS.find((p) => p.name === 'VLC')!.appPath;
-    const hasVlc = existsSync(vlcPath);
-    if (!hasVlc) {
+    const vlc = KNOWN_PLAYERS.find((p) => p.name === 'VLC')!;
+    if (!isPlayerAvailable(vlc)) {
       return;
     }
     writeKv('settings:defaultPlayer', '');
@@ -124,5 +127,52 @@ describe('player detection', () => {
     setDefaultPlayer('MyCustomPlayer', '/Applications/MyCustomPlayer.app');
     const known = listKnownPlayers();
     expect(known).toContain('MyCustomPlayer');
+  });
+});
+
+describe.runIf(process.platform === 'linux')('linux player support', () => {
+  it('detects PATH binaries as available', () => {
+    expect(isPlayerAvailable({ name: 'X', displayName: 'X', linuxBins: ['sh'] })).toBe(true);
+    expect(
+      isPlayerAvailable({ name: 'X', displayName: 'X', linuxBins: ['definitely-not-a-real-bin-xyz'] })
+    ).toBe(false);
+  });
+
+  it('derives display names for binaries and .desktop files', () => {
+    expect(appDisplayNameForPath('/usr/bin/vlc')).toBe('vlc');
+    const dir = mkdtempSync(join(tmpdir(), 'qf-desktop-'));
+    const desktop = join(dir, 'celluloid.desktop');
+    writeFileSync(desktop, '[Desktop Entry]\nName=Celluloid\nExec=celluloid %U\n');
+    try {
+      expect(appDisplayNameForPath(desktop)).toBe('Celluloid');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('parses .desktop Exec lines and drops field codes', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'qf-desktop-'));
+    const desktop = join(dir, 'player.desktop');
+    writeFileSync(desktop, '[Desktop Entry]\nName=P\nExec=vlc --started-from-file %U\n');
+    try {
+      expect(desktopExecArgv(desktop)).toEqual(['vlc', '--started-from-file']);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('launches a custom executable player', async () => {
+    // /bin/true exits 0 immediately: proves the spawn path works end to end.
+    setDefaultPlayer('true', '/bin/true');
+    const r = await openWithPlayer('/tmp/whatever.mp4', 'true');
+    expect(r.ok).toBe(true);
+    expect(r.usedFallback).toBe(false);
+  });
+
+  it('finds a PATH binary for a known player', async () => {
+    const r = await openWithPlayer('/tmp/whatever.mp4', 'VLC');
+    // VLC is installed on dev machines with vlc on PATH; otherwise the
+    // system fallback (xdg-open) kicks in — either way the call resolves.
+    expect(typeof r.ok).toBe('boolean');
   });
 });

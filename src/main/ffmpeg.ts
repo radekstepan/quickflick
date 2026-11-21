@@ -1,7 +1,10 @@
 import { spawn } from 'node:child_process';
 import type { FfmpegStatus } from '../shared/types';
 
-const HINT = 'Install with: brew install ffmpeg';
+const HINT =
+  process.platform === 'darwin'
+    ? 'Install with: brew install ffmpeg'
+    : 'Install with: sudo apt install ffmpeg (Fedora: sudo dnf install ffmpeg; Arch: sudo pacman -S ffmpeg)';
 
 function run(cmd: string, args: string[], timeoutMs = 5000): Promise<{ ok: boolean; stdout: string; stderr: string; code: number | null }> {
   return new Promise((resolve) => {

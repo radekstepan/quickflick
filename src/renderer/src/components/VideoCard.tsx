@@ -4,6 +4,7 @@ import { useHoverCycle } from '../hooks/useHoverCycle';
 import { useMenuPosition } from '../hooks/useMenuPosition';
 import { usePreloadedImages } from '../hooks/usePreloadedImages';
 import { api } from '../api';
+import { isMac } from '../platform';
 import { displayName } from '../utils/displayName';
 import { getMatchingTags, type Tag } from '../utils/tags';
 import { formatViewsWithTime } from '../utils/formatViewTime';
@@ -276,7 +277,7 @@ function VideoCardInner({
                     <path d="M9 13l2 2 4-4" />
                   </svg>
                 </span>
-                <span>Reveal in Finder</span>
+                <span>{isMac() ? 'Reveal in Finder' : 'Show in Folder'}</span>
               </button>
               <div className="context-menu-separator" />
               <button

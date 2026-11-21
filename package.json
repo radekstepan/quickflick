@@ -1,7 +1,8 @@
 {
   "name": "quickflick",
   "version": "0.1.0",
-  "description": "A local video library browser for macOS",
+  "description": "A local video library browser for macOS and Linux",
+  "desktopName": "quickflick.desktop",
   "main": "./out/main/index.js",
   "productName": "QuickFlick",
   "author": "Radek Stepan",
@@ -18,7 +19,11 @@
     "test:watch": "node scripts/check-node.cjs && node scripts/rebuild-native-node.cjs && vitest",
     "package:mac": "npm run build && electron-builder --mac",
     "package:mac:arm64": "npm run build && electron-builder --mac --arm64",
-    "package:mac:x64": "npm run build && electron-builder --mac --x64"
+    "package:mac:x64": "npm run build && electron-builder --mac --x64",
+    "package:linux": "npm run build && electron-builder --linux",
+    "publish:linux": "npm run package:linux && node ./scripts/install-linux-launcher.cjs",
+    "launcher:install": "node ./scripts/install-linux-launcher.cjs",
+    "launcher:uninstall": "node ./scripts/install-linux-launcher.cjs --uninstall"
   },
   "dependencies": {
     "better-sqlite3": "^12.10.0",
@@ -54,11 +59,17 @@
     "productName": "QuickFlick",
     "asar": true,
     "directories": {
-      "output": "release"
+      "output": "release",
+      "buildResources": "resources"
     },
     "files": [
       "out/**/*",
-      "package.json"
+      "package.json",
+      "node_modules/better-sqlite3/**/*",
+      "node_modules/fluent-ffmpeg/**/*"
+    ],
+    "asarUnpack": [
+      "**/*.node"
     ],
     "mac": {
       "category": "public.app-category.entertainment",
@@ -73,6 +84,17 @@
       ],
       "hardenedRuntime": false,
       "gatekeeperAssess": false
+    },
+    "linux": {
+      "category": "AudioVideo",
+      "description": "A local video library browser: scan a folder, get thumbnails, preview on hover, play in your favourite player.",
+      "executableName": "quickflick",
+      "maintainer": "Radek Stepan <dev@radekstepan.com>",
+      "icon": "resources/icon.png",
+      "target": [
+        "AppImage",
+        "deb"
+      ]
     }
   }
 }

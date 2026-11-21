@@ -28,6 +28,7 @@ import { scanLibrary } from './scanner';
 import { thumbUrl, cacheBustThumbUrl } from './thumbnailer';
 import { attachToWindow as attachViewTracker, setViewedEmitter, startView } from './viewTracker';
 import {
+  appDisplayNameForPath,
   getSettings,
   listInstalledPlayers,
   listKnownPlayers,
@@ -297,34 +298,23 @@ export function registerIpc(): void {
 
   ipcMain.handle('settings:pickApp', async (): Promise<PickedApp | null> => {
     const win = getMainWindow();
+    const isMac = process.platform === 'darwin';
     const options = {
       title: 'Choose a video player',
       properties: ['openFile' as const],
-      filters: [{ name: 'Applications', extensions: ['app'] }],
-      defaultPath: '/Applications'
+      filters: isMac
+        ? [{ name: 'Applications', extensions: ['app'] }]
+        : [
+            { name: 'Desktop files', extensions: ['desktop'] },
+            { name: 'All files', extensions: ['*'] }
+          ],
+      defaultPath: isMac ? '/Applications' : app.getPath('home')
     };
     const result = win
       ? await dialog.showOpenDialog(win, options)
       : await dialog.showOpenDialog(options);
     if (result.canceled || result.filePaths.length === 0) return null;
     const path = result.filePaths[0];
-    const plist = `${path}/Contents/Info.plist`;
-    const fs = await import('node:fs');
-    let name: string | null = null;
-    try {
-      if (fs.existsSync(plist)) {
-        const raw = fs.readFileSync(plist, 'utf8');
-        const m = raw.match(/<key>CFBundleName<\/key>\s*<string>([^<]+)<\/string>/);
-        if (m) name = m[1].trim();
-      }
-    } catch {
-      // ignore
-    }
-    if (!name) {
-      const parts = path.split('/').filter(Boolean);
-      const last = parts[parts.length - 1] ?? path;
-      name = last.replace(/\.app$/, '');
-    }
-    return { name, path };
+    return { name: appDisplayNameForPath(path), path };
   });
 }

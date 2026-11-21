@@ -99,8 +99,13 @@ function createWindow(): BrowserWindow {
     minHeight: 500,
     show: false,
     backgroundColor: '#0e0e10',
-    titleBarStyle: 'hiddenInset',
-    trafficLightPosition: { x: 16, y: 15 },
+    // Custom inset titlebar is macOS-only; other platforms use the native frame.
+    ...(process.platform === 'darwin'
+      ? {
+          titleBarStyle: 'hiddenInset' as const,
+          trafficLightPosition: { x: 16, y: 15 }
+        }
+      : {}),
     title: 'QuickFlick',
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
