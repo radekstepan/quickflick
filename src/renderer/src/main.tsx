@@ -2,6 +2,7 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { getPlatform } from './platform';
 import './styles/app.css';
 
 function applyInitialTheme(): void {
@@ -16,6 +17,9 @@ function applyInitialTheme(): void {
 }
 
 applyInitialTheme();
+
+// Lets CSS branch on the OS (e.g. macOS traffic-light padding in the titlebar).
+document.documentElement.dataset.platform = getPlatform();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

@@ -152,13 +152,20 @@ input[type='search']::-webkit-search-cancel-button {
   -webkit-app-region: drag;
   display: flex;
   align-items: center;
-  padding: 2px 12px 0 78px;
+  padding: 2px 12px 0 12px;
   height: var(--titlebar-height);
   background: var(--bg);
   font-weight: 600;
   font-size: 12.5px;
   letter-spacing: 0.3px;
   color: var(--text-dim);
+}
+
+/* macOS uses `hiddenInset`, so the traffic lights sit inside our titlebar and
+   the app name needs room to clear them. Linux keeps the native window frame,
+   where extra left padding just looks like a stray gap. */
+:root[data-platform='darwin'] .titlebar {
+  padding-left: 78px;
 }
 
 .titlebar-right {
