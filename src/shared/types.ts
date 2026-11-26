@@ -113,6 +113,7 @@ export type AccentColor =
   | 'teal'
   | 'blue'
   | 'indigo'
+  | 'purple'
   | 'pink';
 
 export interface AppSettings {

@@ -157,6 +157,26 @@ export const ACCENT_COLORS: Record<AccentColor, AccentPreset> = {
       primaryShadow: 'rgba(67, 56, 202, 0.20)'
     }
   },
+  purple: {
+    label: 'Purple',
+    swatch: '#8c5dd9',
+    dark: {
+      accent: '#a97ce8',
+      accentHover: '#8c5dd9',
+      accentSoft: 'rgba(169, 124, 232, 0.12)',
+      accentGlow: 'rgba(169, 124, 232, 0.18)',
+      accentGlowSoft: 'rgba(169, 124, 232, 0.06)',
+      primaryShadow: 'rgba(140, 93, 217, 0.3)'
+    },
+    light: {
+      accent: '#8c5dd9',
+      accentHover: '#7442c8',
+      accentSoft: 'rgba(140, 93, 217, 0.10)',
+      accentGlow: 'rgba(140, 93, 217, 0.18)',
+      accentGlowSoft: 'rgba(140, 93, 217, 0.05)',
+      primaryShadow: 'rgba(116, 66, 200, 0.20)'
+    }
+  },
   pink: {
     label: 'Pink',
     swatch: '#f472b6',
@@ -187,6 +207,7 @@ export const ACCENT_COLOR_IDS: AccentColor[] = [
   'teal',
   'blue',
   'indigo',
+  'purple',
   'pink'
 ];
 
