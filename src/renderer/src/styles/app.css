@@ -1588,6 +1588,22 @@ input[type='search']::-webkit-search-cancel-button {
   color: var(--text-dim);
 }
 
+.settings-tag-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.settings-tag-status {
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.settings-tag-status.error {
+  color: var(--danger);
+}
+
 .settings-divider {
   height: 1px;
   background: var(--border-subtle);

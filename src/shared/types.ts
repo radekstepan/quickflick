@@ -127,6 +127,44 @@ export interface PlayerList {
   known: string[];
 }
 
+// Shareable tag metadata. Explicit tags are tied to a video by its content
+// fingerprint (preferred) or absolute path, so the same file can be matched
+// on another computer even when the library lives at a different path.
+export const TAG_BUNDLE_FORMAT = 'quickflick-tags';
+export const TAG_BUNDLE_VERSION = 1;
+
+export interface TagBundleVideo {
+  fingerprint: string | null;
+  path: string;
+  filename: string;
+  tags: string[];
+}
+
+export interface TagBundle {
+  format: typeof TAG_BUNDLE_FORMAT;
+  version: typeof TAG_BUNDLE_VERSION;
+  exportedAt: string;
+  deletedTags: string[];
+  videos: TagBundleVideo[];
+}
+
+export interface TagImportSummary {
+  deletedTagsAdded: number;
+  videosMatched: number;
+  tagsAdded: number;
+  videosSkipped: number;
+}
+
+export interface TagExportOutcome {
+  canceled: boolean;
+  filePath: string | null;
+}
+
+export interface TagImportOutcome extends TagImportSummary {
+  canceled: boolean;
+  filePath: string | null;
+}
+
 export interface PickedApp {
   name: string;
   path: string;
@@ -161,6 +199,8 @@ export interface Api {
   deleteTagGlobally: (tagName: string) => Promise<void>;
   getGlobalExcludedTagNames: () => Promise<string[]>;
   getAllUserTagNames: () => Promise<string[]>;
+  exportTags: () => Promise<TagExportOutcome>;
+  importTags: () => Promise<TagImportOutcome>;
   getSettings: () => Promise<AppSettings>;
   setTheme: (theme: Theme) => Promise<void>;
   setAccentColor: (color: AccentColor) => Promise<void>;

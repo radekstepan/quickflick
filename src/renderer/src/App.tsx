@@ -537,6 +537,7 @@ export default function App() {
           onSetDefaultPlayer={settingsState.setDefaultPlayer}
           onSetAccentColor={settingsState.setAccentColor}
           onPlayersChanged={settingsState.refreshPlayers}
+          onTagsImported={lib.reload}
         />
       ) : null}
 

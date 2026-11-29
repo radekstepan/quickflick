@@ -1,12 +1,14 @@
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron';
-import { realpath } from 'node:fs/promises';
-import { basename } from 'node:path';
+import { readFile, realpath, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
 import {
   addRoot,
   countVideosByRoot,
   deleteTagGlobally,
+  exportTagBundle,
   getAllUserTagNames,
   getGlobalExcludedTagNames,
+  importTagBundle,
   getThumbsDir,
   getVideoById,
   listAllFolders,
@@ -45,6 +47,8 @@ import type {
   PlayerChoice,
   ScanProgress,
   ScanResult,
+  TagExportOutcome,
+  TagImportOutcome,
   Theme,
   VideoViewedEvent,
   VideoWithThumbs
@@ -84,6 +88,13 @@ function emitVideoViewed(payload: VideoViewedEvent): void {
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('video:viewed', payload);
   }
+}
+
+function defaultTagBundlePath(now: Date = new Date()): string {
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return join(app.getPath('documents'), `quickflick-tags-${y}-${m}-${d}.json`);
 }
 
 export function registerIpc(): void {
@@ -253,6 +264,54 @@ export function registerIpc(): void {
 
   ipcMain.handle('tags:deleteGlobal', async (_e, name: string) => {
     deleteTagGlobally(name);
+  });
+
+  ipcMain.handle('tags:export', async (): Promise<TagExportOutcome> => {
+    const win = getMainWindow();
+    const options = {
+      title: 'Export tag rules',
+      defaultPath: defaultTagBundlePath(),
+      filters: [{ name: 'QuickFlick tags', extensions: ['json'] }]
+    };
+    const result = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options);
+    if (result.canceled || !result.filePath) {
+      return { canceled: true, filePath: null };
+    }
+    const bundle = exportTagBundle();
+    await writeFile(result.filePath, JSON.stringify(bundle, null, 2) + '\n', 'utf8');
+    return { canceled: false, filePath: result.filePath };
+  });
+
+  ipcMain.handle('tags:import', async (): Promise<TagImportOutcome> => {
+    const win = getMainWindow();
+    const options = {
+      title: 'Import tag rules',
+      properties: ['openFile' as const],
+      filters: [{ name: 'QuickFlick tags', extensions: ['json'] }]
+    };
+    const result = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options);
+    if (result.canceled || result.filePaths.length === 0) {
+      return {
+        canceled: true,
+        filePath: null,
+        deletedTagsAdded: 0,
+        videosMatched: 0,
+        tagsAdded: 0,
+        videosSkipped: 0
+      };
+    }
+    const filePath = result.filePaths[0];
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readFile(filePath, 'utf8'));
+    } catch {
+      throw new Error('Could not read that file as JSON.');
+    }
+    return { canceled: false, filePath, ...importTagBundle(parsed) };
   });
 
   ipcMain.handle('ffmpeg:status', async () => {

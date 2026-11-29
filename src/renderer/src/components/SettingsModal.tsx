@@ -7,7 +7,8 @@ import type {
   AccentColor,
   AppSettings,
   PlayerChoice,
-  PlayerList
+  PlayerList,
+  TagImportOutcome
 } from '@shared/types';
 
 interface Props {
@@ -20,6 +21,44 @@ interface Props {
   ) => void;
   onSetAccentColor: (color: AccentColor) => void;
   onPlayersChanged: () => void;
+  onTagsImported: () => Promise<void> | void;
+}
+
+function plural(n: number, one: string, many = `${one}s`): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function fileName(path: string): string {
+  const parts = path.split('/').filter(Boolean);
+  return parts[parts.length - 1] ?? path;
+}
+
+function importSummary(r: TagImportOutcome): string {
+  const found = `on ${plural(r.videosMatched, 'video')}`;
+  const skipped =
+    r.videosSkipped > 0
+      ? ` ${plural(r.videosSkipped, 'video')} from the file ${
+          r.videosSkipped === 1 ? 'was' : 'were'
+        } not found in this library.`
+      : '';
+  if (r.deletedTagsAdded === 0 && r.tagsAdded === 0) {
+    return r.videosSkipped > 0
+      ? `Nothing new to add.${skipped}`
+      : 'Nothing new to add — this library is already up to date.';
+  }
+  const parts: string[] = [];
+  if (r.deletedTagsAdded > 0) {
+    parts.push(plural(r.deletedTagsAdded, 'deleted tag'));
+  }
+  if (r.tagsAdded > 0) {
+    parts.push(`${plural(r.tagsAdded, 'tag')} ${found}`);
+  }
+  return `Imported ${parts.join(' and ')}.${skipped}`;
+}
+
+function errorMessage(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e);
+  return raw.replace(/^Error invoking remote method '[^']+': Error: /, '');
 }
 
 interface PlayerOption {
@@ -55,9 +94,15 @@ export function SettingsModal({
   onClose,
   onSetDefaultPlayer,
   onSetAccentColor,
-  onPlayersChanged
+  onPlayersChanged,
+  onTagsImported
 }: Props) {
   const [playerOpen, setPlayerOpen] = useState(false);
+  const [tagBusy, setTagBusy] = useState(false);
+  const [tagStatus, setTagStatus] = useState<{
+    kind: 'ok' | 'error';
+    text: string;
+  } | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -123,6 +168,41 @@ export function SettingsModal({
   const resetDefaults = () => {
     onSetDefaultPlayer('system', null);
     onSetAccentColor('red');
+  };
+
+  const exportTags = async () => {
+    if (tagBusy) return;
+    setTagBusy(true);
+    setTagStatus(null);
+    try {
+      const result = await api.exportTags();
+      if (!result.canceled && result.filePath) {
+        setTagStatus({
+          kind: 'ok',
+          text: `Exported your tags to ${fileName(result.filePath)}.`
+        });
+      }
+    } catch (e) {
+      setTagStatus({ kind: 'error', text: errorMessage(e) });
+    } finally {
+      setTagBusy(false);
+    }
+  };
+
+  const importTags = async () => {
+    if (tagBusy) return;
+    setTagBusy(true);
+    setTagStatus(null);
+    try {
+      const result = await api.importTags();
+      if (result.canceled) return;
+      await onTagsImported();
+      setTagStatus({ kind: 'ok', text: importSummary(result) });
+    } catch (e) {
+      setTagStatus({ kind: 'error', text: errorMessage(e) });
+    } finally {
+      setTagBusy(false);
+    }
   };
 
   return createPortal(
@@ -251,6 +331,40 @@ export function SettingsModal({
           <div className="settings-subtext">
             Recolors highlights, focus rings, and the active selection across the app.
           </div>
+        </div>
+
+        <div className="settings-divider" />
+
+        <div className="settings-section">
+          <div className="settings-section-label">Share tags</div>
+          <div className="settings-tag-actions">
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void exportTags()}
+              disabled={tagBusy}
+            >
+              Export tags…
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void importTags()}
+              disabled={tagBusy}
+            >
+              Import tags…
+            </button>
+          </div>
+          <div className="settings-subtext">
+            Share the tags you added and the tags you deleted with another
+            computer. Importing merges the file into this library, keeping your
+            existing tags. Videos are matched by file content first, then path.
+          </div>
+          {tagStatus ? (
+            <div className={`settings-tag-status ${tagStatus.kind}`}>
+              {tagStatus.text}
+            </div>
+          ) : null}
         </div>
 
         <div className="settings-footer">

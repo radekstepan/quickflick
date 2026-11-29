@@ -17,6 +17,7 @@ You select a folder. The app shows the videos in a grid.
 - Filter videos by subfolder.
 - Search videos by file name.
 - Scan the folder again manually and show the progress.
+- Export and import your tags and deleted tags to share them between computers.
 
 ## Requirements
 

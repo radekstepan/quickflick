@@ -12,6 +12,8 @@ import type {
   ScanProgress,
   FfmpegStatus,
   ScanResult,
+  TagExportOutcome,
+  TagImportOutcome,
   Theme,
   VideoViewedEvent,
   VideoWithThumbs,
@@ -65,6 +67,8 @@ const api: Api = {
   getGlobalExcludedTagNames: () =>
     ipcRenderer.invoke('tags:listGlobalExcluded') as Promise<string[]>,
   getAllUserTagNames: () => ipcRenderer.invoke('tags:list') as Promise<string[]>,
+  exportTags: () => ipcRenderer.invoke('tags:export') as Promise<TagExportOutcome>,
+  importTags: () => ipcRenderer.invoke('tags:import') as Promise<TagImportOutcome>,
   getSettings: () => ipcRenderer.invoke('settings:get') as Promise<AppSettings>,
   setTheme: (theme: Theme) =>
     ipcRenderer.invoke('settings:setTheme', theme) as Promise<void>,

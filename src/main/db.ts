@@ -4,7 +4,17 @@ import { join, dirname } from 'node:path';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, unlinkSync } from 'node:fs';
 import { thumbsDirFor } from './thumbnailer';
 import { IMAGE_EXTS } from '../shared/media';
-import type { VideoBase, Thumbnail, VideoWithThumbs, SortKey } from '../shared/types';
+import {
+  TAG_BUNDLE_FORMAT,
+  TAG_BUNDLE_VERSION,
+  type SortKey,
+  type TagBundle,
+  type TagBundleVideo,
+  type TagImportSummary,
+  type Thumbnail,
+  type VideoBase,
+  type VideoWithThumbs
+} from '../shared/types';
 
 export type ThumbStatus = 'pending' | 'ok' | 'failed';
 
@@ -1030,4 +1040,178 @@ export function getAllUserTagNames(): string[] {
       .prepare('SELECT DISTINCT tag_name FROM video_tags ORDER BY tag_name')
       .all() as { tag_name: string }[]
   ).map((r) => r.tag_name);
+}
+
+function normaliseSharedTagName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ');
+}
+
+function normaliseSharedTagNames(names: unknown): string[] {
+  if (!Array.isArray(names)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of names) {
+    if (typeof raw !== 'string') continue;
+    const name = normaliseSharedTagName(raw);
+    if (!name) continue;
+    const lc = name.toLowerCase();
+    if (seen.has(lc)) continue;
+    seen.add(lc);
+    out.push(name);
+  }
+  return out;
+}
+
+// Snapshot the tag knowledge that is worth sharing between machines:
+// every explicit per-video tag plus the global deleted-tag list. Tags are
+// attached to videos by content fingerprint (preferred) and path, so an
+// import can find the same file even when the library root differs.
+export function exportTagBundle(now: Date = new Date()): TagBundle {
+  const rows = getDb()
+    .prepare(`
+      SELECT v.id           AS id,
+             v.path         AS path,
+             v.filename     AS filename,
+             v.content_fingerprint AS fingerprint,
+             t.tag_name     AS tag_name
+      FROM videos v
+      JOIN video_tags t ON t.video_id = v.id
+      ORDER BY v.path, t.tag_name
+    `)
+    .all() as {
+    id: number;
+    path: string;
+    filename: string;
+    fingerprint: string | null;
+    tag_name: string;
+  }[];
+
+  const byVideo = new Map<number, TagBundleVideo>();
+  for (const row of rows) {
+    let entry = byVideo.get(row.id);
+    if (!entry) {
+      entry = {
+        fingerprint: row.fingerprint || null,
+        path: row.path,
+        filename: row.filename,
+        tags: []
+      };
+      byVideo.set(row.id, entry);
+    }
+    entry.tags.push(row.tag_name);
+  }
+
+  return {
+    format: TAG_BUNDLE_FORMAT,
+    version: TAG_BUNDLE_VERSION,
+    exportedAt: now.toISOString(),
+    deletedTags: getGlobalExcludedTagNames(),
+    videos: Array.from(byVideo.values())
+      .map((v) => ({ ...v, tags: normaliseSharedTagNames(v.tags) }))
+      .sort((a, b) => a.path.localeCompare(b.path))
+  };
+}
+
+function isTagBundle(value: unknown): value is TagBundle {
+  if (!value || typeof value !== 'object') return false;
+  const v = value as Record<string, unknown>;
+  return (
+    v['format'] === TAG_BUNDLE_FORMAT &&
+    v['version'] === TAG_BUNDLE_VERSION &&
+    Array.isArray(v['deletedTags']) &&
+    Array.isArray(v['videos'])
+  );
+}
+
+// Merge a shared tag bundle into this library. The merge only adds:
+// imported deleted tags never remove local explicit tags, and imported
+// tags never override a local per-video exclusion or a local global
+// deletion. Videos that aren't present on this machine are skipped.
+export function importTagBundle(input: unknown): TagImportSummary {
+  if (!isTagBundle(input)) {
+    throw new Error('This file is not a QuickFlick tag export.');
+  }
+  const db = getDb();
+  const summary: TagImportSummary = {
+    deletedTagsAdded: 0,
+    videosMatched: 0,
+    tagsAdded: 0,
+    videosSkipped: 0
+  };
+
+  const deletedTags = normaliseSharedTagNames(input.deletedTags);
+  const videoEntries = input.videos as unknown[];
+
+  const tx = db.transaction(() => {
+    const globallyBlocked = new Set(
+      getGlobalExcludedTagNames().map((n) => n.toLowerCase())
+    );
+
+    const findGlobal = db.prepare(
+      'SELECT 1 AS x FROM global_excluded_tags WHERE tag_name = ? COLLATE NOCASE'
+    );
+    const addGlobal = db.prepare(
+      'INSERT INTO global_excluded_tags (tag_name, created_at) VALUES (?, ?)'
+    );
+    for (const name of deletedTags) {
+      const lc = name.toLowerCase();
+      if (globallyBlocked.has(lc) || findGlobal.get(name)) continue;
+      addGlobal.run(name, Date.now());
+      globallyBlocked.add(lc);
+      summary.deletedTagsAdded++;
+    }
+
+    const byFingerprint = db.prepare(
+      'SELECT id FROM videos WHERE content_fingerprint = ? LIMIT 1'
+    );
+    const byPath = db.prepare('SELECT id FROM videos WHERE path = ? LIMIT 1');
+    const hasTag = db.prepare(
+      'SELECT 1 AS x FROM video_tags WHERE video_id = ? AND tag_name = ? COLLATE NOCASE'
+    );
+    const isExcluded = db.prepare(
+      'SELECT 1 AS x FROM video_excluded_tags WHERE video_id = ? AND tag_name = ? COLLATE NOCASE'
+    );
+    const addTag = db.prepare(
+      `INSERT INTO video_tags (video_id, tag_name, created_at)
+       VALUES (?, ?, ?)
+       ON CONFLICT(video_id, tag_name) DO NOTHING`
+    );
+
+    for (const raw of videoEntries) {
+      if (!raw || typeof raw !== 'object') continue;
+      const entry = raw as Partial<TagBundleVideo>;
+      const tags = normaliseSharedTagNames(entry.tags).filter(
+        (n) => !globallyBlocked.has(n.toLowerCase())
+      );
+      if (tags.length === 0) continue;
+
+      const fingerprint =
+        typeof entry.fingerprint === 'string' && entry.fingerprint
+          ? entry.fingerprint
+          : null;
+      const path = typeof entry.path === 'string' ? entry.path : '';
+
+      let row = fingerprint
+        ? (byFingerprint.get(fingerprint) as { id: number } | undefined)
+        : undefined;
+      if (!row && path) {
+        row = byPath.get(path) as { id: number } | undefined;
+      }
+      if (!row) {
+        summary.videosSkipped++;
+        continue;
+      }
+
+      summary.videosMatched++;
+      for (const tag of tags) {
+        if (hasTag.get(row.id, tag)) continue;
+        if (isExcluded.get(row.id, tag)) continue;
+        addTag.run(row.id, tag, Date.now());
+        summary.tagsAdded++;
+      }
+    }
+  });
+  tx();
+
+  return summary;
 }
